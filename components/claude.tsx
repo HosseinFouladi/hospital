@@ -33,7 +33,7 @@ export default function XMindViewerPage() {
 
   return (
     <div className="min-h-screen bg-gray-50 py-8">
-      <div className="container mx-auto px-4 max-w-6xl">
+      <div className="container mx-auto px-4 ">
         <h1 className="text-4xl font-bold mb-8 text-gray-800">XMind File Viewer</h1>
         
         <div className="bg-white rounded-lg shadow p-6 mb-8">
