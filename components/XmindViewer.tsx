@@ -21,10 +21,11 @@ interface XMindRawNode {
 }
 
 interface XMindCustomViewerProps {
-  file: File;
+  file?: File;
+  filePath?: string; // Path to static file like '/xmind/myfile.xmind'
 }
 
-export default function XMindCustomViewer({ file }: XMindCustomViewerProps) {
+export default function XMindCustomViewer({ file, filePath }: XMindCustomViewerProps) {
   const [mindMapData, setMindMapData] = useState<MindNode | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -34,10 +35,32 @@ export default function XMindCustomViewer({ file }: XMindCustomViewerProps) {
   useEffect(() => {
     if (file) {
       parseXMindFile(file);
+    } else if (filePath) {
+      loadFileFromPath(filePath);
     }
-  }, [file]);
+  }, [file, filePath]);
 
-  const parseXMindFile = async (file: File) => {
+  const loadFileFromPath = async (path: string): Promise<void> => {
+    setLoading(true);
+    setError(null);
+
+    try {
+      const response = await fetch(path);
+      if (!response.ok) {
+        throw new Error(`Failed to load file: ${response.statusText}`);
+      }
+      const blob = await response.blob();
+      const fileFromPath = new File([blob], path.split('/').pop() || 'xmind.xmind', {
+        type: 'application/xmind'
+      });
+      await parseXMindFile(fileFromPath);
+    } catch (err) {
+      setError(`Error loading file from path: ${err instanceof Error ? err.message : 'Unknown error'}`);
+      setLoading(false);
+    }
+  };
+
+  const parseXMindFile = async (file: File): Promise<void> => {
     setLoading(true);
     setError(null);
 

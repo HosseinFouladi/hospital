@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import dynamic from 'next/dynamic';
+import XmindViewer from './test';
 
 // Dynamically import to avoid SSR issues
 const XMindCustomViewer = dynamic(() => import('@/components/XmindViewer'), {
@@ -67,6 +68,7 @@ export default function XMindViewerPage() {
           </button>
         </div>
 
+<XMindCustomViewer filePath={'/statics/Central-Topic.xmind'}/>
         {showViewer && file && (
           <div className="animate-fadeIn">
             <XMindCustomViewer file={file} />
