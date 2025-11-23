@@ -2,7 +2,6 @@
 
 import { useState } from 'react';
 import dynamic from 'next/dynamic';
-import XmindViewer from './test';
 
 // Dynamically import to avoid SSR issues
 const XMindCustomViewer = dynamic(() => import('@/components/XmindViewer'), {
@@ -18,7 +17,7 @@ export default function XMindViewerPage() {
     const selectedFile = e.target.files?.[0];
     if (selectedFile && selectedFile.name.endsWith('.xmind')) {
       setFile(selectedFile);
-      setShowViewer(false); // Reset viewer when new file is selected
+      setShowViewer(false); 
     } else {
       alert('Please select a valid .xmind file');
     }

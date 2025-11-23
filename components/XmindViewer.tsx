@@ -1,4 +1,3 @@
-// FILE: components/XMindCustomViewer.tsx
 'use client';
 
 import { useState, useEffect, useRef, JSX } from 'react';
@@ -22,7 +21,7 @@ interface XMindRawNode {
 
 interface XMindCustomViewerProps {
   file?: File;
-  filePath?: string; // Path to static file like '/xmind/myfile.xmind'
+  filePath?: string;
 }
 
 export default function XMindCustomViewer({ file, filePath }: XMindCustomViewerProps) {
@@ -31,6 +30,7 @@ export default function XMindCustomViewer({ file, filePath }: XMindCustomViewerP
   const [error, setError] = useState<string | null>(null);
   const [expandedNodes, setExpandedNodes] = useState<Set<string>>(new Set());
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const nodeRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 
   useEffect(() => {
     if (file) {
@@ -64,6 +64,12 @@ export default function XMindCustomViewer({ file, filePath }: XMindCustomViewerP
     setLoading(true);
     setError(null);
 
+    if (!JSZip) {
+      setError('JSZip library is missing. Cannot parse XMind file. Please ensure it is loaded in the host environment.');
+      setLoading(false);
+      return;
+    }
+
     try {
       const arrayBuffer = await file.arrayBuffer();
       const zip = await JSZip.loadAsync(arrayBuffer);
@@ -77,7 +83,6 @@ export default function XMindCustomViewer({ file, filePath }: XMindCustomViewerP
         if (data && data[0] && data[0].rootTopic) {
           const rootNode = extractNode(data[0].rootTopic);
           setMindMapData(rootNode);
-          // Only expand root node by default (first level collapsed)
           setExpandedNodes(new Set([rootNode.id]));
         } else {
           setError('Invalid XMind file structure');
@@ -101,10 +106,69 @@ export default function XMindCustomViewer({ file, filePath }: XMindCustomViewerP
     };
   };
 
+  const scrollToFitNode = (nodeId: string): void => {
+    setTimeout(() => {
+      const container = scrollContainerRef.current;
+      
+      if (!container) return;
+
+      // Wait for DOM to fully render the expanded children
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          const containerRect = container.getBoundingClientRect();
+          
+          // Find all elements that are currently visible in the DOM
+          const allNodes = container.querySelectorAll('[data-node-id]');
+          let leftmostX = Infinity;
+          
+          // Find the leftmost point of all visible nodes
+          allNodes.forEach((node) => {
+            const rect = node.getBoundingClientRect();
+            if (rect.left < leftmostX) {
+              leftmostX = rect.left;
+            }
+          });
+          
+          // Check if the leftmost content is outside the visible area
+          const padding = 50;
+          const isOutsideLeft = leftmostX < containerRect.left + padding;
+          
+          if (isOutsideLeft && leftmostX !== Infinity) {
+            // Calculate how much we need to scroll
+            const targetScroll = container.scrollLeft - (containerRect.left + padding - leftmostX);
+            const currentScroll = container.scrollLeft;
+            const distance = targetScroll - currentScroll;
+            const duration = 800;
+            let startTime: number | null = null;
+
+            const animation = (currentTime: number): void => {
+              if (startTime === null) startTime = currentTime;
+              const timeElapsed = currentTime - startTime;
+              const progress = Math.min(timeElapsed / duration, 1);
+              
+              // Easing function
+              const easeProgress = progress < 0.5
+                ? 4 * progress * progress * progress
+                : 1 - Math.pow(-2 * progress + 2, 3) / 2;
+              
+              container.scrollLeft = currentScroll + distance * easeProgress;
+              
+              if (progress < 1) {
+                requestAnimationFrame(animation);
+              }
+            };
+            
+            requestAnimationFrame(animation);
+          }
+        });
+      });
+    }, 50);
+  };
+
   const toggleNode = (nodeId: string): void => {
-    const wasExpanded: boolean = expandedNodes.has(nodeId);
+    const wasExpanded = expandedNodes.has(nodeId);
     
-    setExpandedNodes((prev: Set<string>) => {
+    setExpandedNodes((prev) => {
       const newSet = new Set(prev);
       if (newSet.has(nodeId)) {
         newSet.delete(nodeId);
@@ -114,55 +178,27 @@ export default function XMindCustomViewer({ file, filePath }: XMindCustomViewerP
       return newSet;
     });
 
-    // Auto-scroll to the right when expanding with smoother animation
+    // Scroll to fit the expanded node if it was just expanded
     if (!wasExpanded) {
-      setTimeout((): void => {
-        if (scrollContainerRef.current) {
-          const container: HTMLDivElement = scrollContainerRef.current;
-          const targetScroll: number = container.scrollWidth - container.clientWidth;
-          const startScroll: number = container.scrollLeft;
-          const distance: number = targetScroll - startScroll;
-          const duration: number = 800; // 800ms for smoother animation
-          let startTime: number | null = null;
-
-          const animation = (currentTime: number): void => {
-            if (startTime === null) startTime = currentTime;
-            const timeElapsed: number = currentTime - startTime;
-            const progress: number = Math.min(timeElapsed / duration, 1);
-            
-            // Easing function for smooth animation (easeInOutCubic)
-            const easeProgress: number = progress < 0.5
-              ? 4 * progress * progress * progress
-              : 1 - Math.pow(-2 * progress + 2, 3) / 2;
-            
-            container.scrollLeft = startScroll + distance * easeProgress;
-            
-            if (progress < 1) {
-              requestAnimationFrame(animation);
-            }
-          };
-          
-          requestAnimationFrame(animation);
-        }
-      }, 150);
+      scrollToFitNode(nodeId);
     }
   };
 
-  const expandAll = (): void => {
-    const allIds = new Set<string>();
-    const collectIds = (node: MindNode): void => {
-      allIds.add(node.id);
-      node.children?.forEach(collectIds);
-    };
-    if (mindMapData) collectIds(mindMapData);
-    setExpandedNodes(allIds);
-  };
+  // const expandAll = (): void => {
+  //   const allIds = new Set<string>();
+  //   const collectIds = (node: MindNode): void => {
+  //     allIds.add(node.id);
+  //     node.children?.forEach(collectIds);
+  //   };
+  //   if (mindMapData) collectIds(mindMapData);
+  //   setExpandedNodes(allIds);
+  // };
 
-  const collapseAll = (): void => {
-    if (mindMapData) {
-      setExpandedNodes(new Set([mindMapData.id]));
-    }
-  };
+  // const collapseAll = (): void => {
+  //   if (mindMapData) {
+  //     setExpandedNodes(new Set([mindMapData.id]));
+  //   }
+  // };
 
   const getNodeColor = (level: number): string => {
     if (level === 0) return 'from-blue-500 to-blue-600';
@@ -186,10 +222,41 @@ export default function XMindCustomViewer({ file, filePath }: XMindCustomViewerP
 
     return (
       <div key={node.id} className="flex items-center">
-        {/* Node itself */}
-        <div className="flex items-center mr-2">
-          <div className="relative group">
-            {/* Node box */}
+        {hasChildren && isExpanded && (
+          <div className="flex items-center flex-row-reverse"> 
+            <div className="w-12 h-0.5 bg-gray-400"></div>
+            
+            <div className="relative flex flex-col">
+              {node.children!.length > 1 && (
+                <div 
+                  className="absolute right-0 w-0.5 bg-gray-400"
+                  style={{
+                    top: '50%',
+                    bottom: '50%',
+                    height: `calc(100% - ${100 / node.children!.length}%)`,
+                    transform: 'translateY(-50%)'
+                  }}
+                ></div>
+              )}
+              
+              {node.children!.map((child) => (
+                <div key={child.id} className="flex items-center py-3 flex-row-reverse"> 
+                  <div className="w-12 h-0.5 bg-gray-400"></div>
+                  {renderNode(child, level + 1)}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="flex items-center ml-2"> 
+          <div 
+            ref={(el) => {
+              if (el) nodeRefs.current.set(node.id, el);
+            }}
+            className="relative group"
+            data-node-id={node.id}
+          >
             <div 
               className={`
                 px-6 py-3 rounded-xl cursor-pointer transition-all duration-200
@@ -208,66 +275,30 @@ export default function XMindCustomViewer({ file, filePath }: XMindCustomViewerP
               )}
             </div>
 
-            {/* Toggle button */}
             {hasChildren && (
               <button
                 onClick={() => toggleNode(node.id)}
-                className="absolute -right-3 top-1/2 -translate-y-1/2 z-10
+                className="absolute -left-3 top-1/2 -translate-y-1/2 z-10 
                            w-6 h-6 rounded-full bg-white border-2 border-gray-300 
                            hover:border-gray-400 shadow-md
                            flex items-center justify-center transition-all"
               >
                 <span className={`transform transition-transform duration-200 text-xs text-gray-600 
-                                 ${isExpanded ? 'rotate-90' : ''}`}>
-                  ▶
+                                 ${isExpanded ? 'rotate-180' : ''}`}>
+                  ◀
                 </span>
               </button>
             )}
           </div>
         </div>
-
-        {/* Children container with tree lines */}
-        {hasChildren && isExpanded && (
-          <div className="flex items-center">
-            {/* Horizontal line to children */}
-            <div className="w-12 h-0.5 bg-gray-400"></div>
-            
-            {/* Children wrapper */}
-            <div className="relative flex flex-col">
-              {/* Vertical connecting line - only if multiple children */}
-              {node.children!.length > 1 && (
-                <div 
-                  className="absolute left-0 w-0.5 bg-gray-400"
-                  style={{
-                    top: '50%',
-                    bottom: '50%',
-                    height: `calc(100% - ${100 / node.children!.length}%)`,
-                    transform: 'translateY(-50%)'
-                  }}
-                ></div>
-              )}
-              
-              {/* Render each child */}
-              {node.children!.map((child) => (
-                <div key={child.id} className="flex items-center py-3">
-                  {/* Horizontal line from vertical line to child */}
-                  <div className="w-12 h-0.5 bg-gray-400"></div>
-                  
-                  {/* Child node */}
-                  {renderNode(child, level + 1)}
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
       </div>
     );
   };
 
   return (
     <div className="p-6 bg-white rounded-lg shadow-xl">
-      <div className="flex justify-between items-center mb-6">
-        <h2 className="text-3xl font-bold text-gray-800">Mind Map Viewer</h2>
+      {/* <div className="flex justify-between items-center mb-6">
+        <h2 className="text-3xl font-bold text-gray-800">Mind Map Viewer (Right-to-Left)</h2>
         
         {mindMapData && (
           <div className="flex gap-2">
@@ -285,7 +316,7 @@ export default function XMindCustomViewer({ file, filePath }: XMindCustomViewerP
             </button>
           </div>
         )}
-      </div>
+      </div> */}
       
       {loading && (
         <div className="flex items-center gap-3 text-blue-600 justify-center py-12">
@@ -303,8 +334,10 @@ export default function XMindCustomViewer({ file, filePath }: XMindCustomViewerP
       {mindMapData && !loading && (
         <div 
           ref={scrollContainerRef}
-          className="overflow-x-auto bg-gradient-to-br from-gray-50 to-blue-50 rounded-lg p-12">
-          <div className="flex items-center justify-start">
+          className="overflow-x-auto overflow-y-auto bg-gradient-to-br from-gray-50 to-blue-50 rounded-lg p-12"
+          style={{ maxHeight: '80vh' }}
+        >
+          <div className="flex items-center justify-end min-w-max"> 
             {renderNode(mindMapData)}
           </div>
         </div>

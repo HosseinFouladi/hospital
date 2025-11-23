@@ -29,10 +29,8 @@ export default function RootLayout({
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
-        <p>wellcome</p>
         <Suspense fallback={<Loading/>}>
                 {children}
-
         </Suspense>
       </body>
     </html>
